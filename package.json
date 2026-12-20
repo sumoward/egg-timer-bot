@@ -7,6 +7,13 @@
   "bin": {
     "egg-timer-bot": "src/cli.js"
   },
+  "files": ["src"],
+  "homepage": "https://github.com/sumoward/egg-timer-bot#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sumoward/egg-timer-bot.git"
+  },
+  "bugs": "https://github.com/sumoward/egg-timer-bot/issues",
   "engines": {
     "node": ">=22.0.0"
   },
