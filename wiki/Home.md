@@ -1,10 +1,10 @@
 # Egg Timer — Chat Bot
 
-Planned chat bot variant of my egg timer series. This repository is a placeholder: no code has been written yet.
+Slack (Socket Mode), Discord (slash commands & interactive buttons), and local CLI simulator variant of my **egg, exactly.** timer series.
 
 ## Status
 
-Planned — this repository is a placeholder with standard scaffolding only. No code yet.
+Implemented in Node.js 22+ with a shared platform-agnostic timer engine, full unit and integration tests, GitHub Actions CI, and a zero-token local CLI simulator (`npm run sim`).
 
 ## Pages
 

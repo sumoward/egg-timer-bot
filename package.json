@@ -1,0 +1,40 @@
+{
+  "name": "egg-timer-bot",
+  "version": "1.0.0",
+  "description": "Chat bot for \"egg, exactly.\" — Slack (Socket Mode), Discord (slash commands & buttons), and a local interactive CLI chat simulator.",
+  "type": "module",
+  "main": "src/index.js",
+  "bin": {
+    "egg-timer-bot": "src/cli.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node src/cli.js",
+    "sim": "node src/cli.js sim",
+    "slack": "node src/cli.js slack",
+    "discord": "node src/cli.js discord",
+    "discord:register": "node src/cli.js discord-register",
+    "lint": "eslint src test",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "egg-timer",
+    "slack-bot",
+    "discord-bot",
+    "chat-bot",
+    "cli"
+  ],
+  "author": "Brian Ward",
+  "license": "MIT",
+  "dependencies": {
+    "@slack/bolt": "^4.4.0",
+    "discord.js": "^14.19.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.25.0",
+    "eslint": "^9.25.0",
+    "globals": "^16.0.0"
+  }
+}
