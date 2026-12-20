@@ -192,3 +192,28 @@ test('per-user and per-channel concurrent timers are isolated and cancellable', 
   assert.equal(fake.pendingCount(), 0);
   assert.equal(engine.listActiveTimers().length, 0);
 });
+
+test('setSpeedFactor recalculates active deadlines from remaining logical time', () => {
+  const fake = createFakeClock();
+  const cookDone = [];
+  const engine = new TimerEngine({
+    clock: fake.clock,
+    schedule: fake.schedule,
+    cancelSchedule: fake.cancelSchedule,
+    onCookComplete: (t) => cookDone.push(t),
+  });
+
+  engine.startCook({ platform: 'cli', channelId: 'kitchen', userId: 'alice', presetId: 'soft' });
+  // Advance 60s at 1x -> 300s logical time remaining.
+  fake.advance(60_000);
+  assert.equal(engine.getStatus({ platform: 'cli', channelId: 'kitchen', userId: 'alice' }).own.remainingSec, 300);
+
+  // Switch to 60x -> 300s logical time should complete in 5s real time.
+  engine.setSpeedFactor(60);
+  assert.equal(engine.getStatus({ platform: 'cli', channelId: 'kitchen', userId: 'alice' }).own.remainingSec, 300);
+
+  fake.advance(4_000);
+  assert.equal(cookDone.length, 0);
+  fake.advance(1_000);
+  assert.equal(cookDone.length, 1);
+});

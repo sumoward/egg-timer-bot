@@ -32,16 +32,19 @@ export class TimerEngine {
     if (!Number.isFinite(parsed) || parsed < 1) {
       throw new RangeError('speedFactor must be a finite number >= 1');
     }
-    this.speedFactor = parsed;
+    const snapshots = [];
     for (const entry of this._timers.values()) {
       if (entry.phase === PHASES.COOKING || entry.phase === PHASES.ICE_BATH) {
-        const remainingMs = this._getRemainingLogicalMs(entry);
-        entry.startedAtMonoMs = this.clock.now();
-        entry.logicalDurationMs = remainingMs;
-        entry.deadlineMonoMs = entry.startedAtMonoMs + remainingMs / this.speedFactor;
-        entry.endsAtWallMs = this.clock.wallNow() + Math.round(remainingMs / this.speedFactor);
-        this._armTimeout(entry);
+        snapshots.push({ entry, remainingMs: this._getRemainingLogicalMs(entry) });
       }
+    }
+    this.speedFactor = parsed;
+    for (const { entry, remainingMs } of snapshots) {
+      entry.startedAtMonoMs = this.clock.now();
+      entry.logicalDurationMs = remainingMs;
+      entry.deadlineMonoMs = entry.startedAtMonoMs + remainingMs / this.speedFactor;
+      entry.endsAtWallMs = this.clock.wallNow() + Math.round(remainingMs / this.speedFactor);
+      this._armTimeout(entry);
     }
   }
 
