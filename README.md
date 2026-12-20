@@ -58,6 +58,8 @@ Inside the simulator:
 
 ## Running on Slack (Socket Mode)
 
+This is a self-hosted integration. Slack does not allow Socket Mode apps in the Slack Marketplace; a Marketplace submission would need a public HTTPS Events API endpoint instead.
+
 1. Create a Slack app with **Socket Mode** enabled, an App-Level Token (`connections:write`), a Bot Token (`chat:write`, `chat:write.public`, `commands`), **Interactivity & Shortcuts** enabled, and a `/egg` slash command. Invite the bot to any private channels where you want it to post.
 2. Copy `.env.example` and export the three Slack variables:
 
