@@ -146,3 +146,35 @@ test('formatSlackMessage omits non-Slack secondary button style', () => {
   assert.equal('style' in buttons[0], false);
   assert.equal(buttons[1].style, 'danger');
 });
+
+test('Slack adapter falls back to slash-command respond when chat.postMessage fails in an unjoined channel', async () => {
+  const app = createMockBoltApp();
+  const engine = new TimerEngine();
+  const adapter = createSlackAdapter({
+    app,
+    engine,
+    postMessage: async () => {
+      throw new Error('not_in_channel');
+    },
+  });
+
+  const startRes = await app.invokeCommand('/egg', {
+    channel_id: 'C_UNJOINED',
+    user_id: 'U_BRIAN',
+    text: 'soft',
+  });
+  assert.equal(startRes.responses.length, 1);
+
+  const activeTimer = engine.getStatus({
+    platform: 'slack',
+    channelId: 'C_UNJOINED',
+    userId: 'U_BRIAN',
+  }).own;
+  await adapter.notifyCookComplete(activeTimer);
+
+  // Fallback delivered the completion alert via the slash-command respond callback.
+  assert.equal(startRes.responses.length, 2);
+  assert.match(startRes.responses[1].text, /Soft egg cooking complete!/);
+
+  engine.shutdown();
+});

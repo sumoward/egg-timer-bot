@@ -75,6 +75,8 @@ export function createSlackAdapter({ app, engine, postMessage } = {}) {
     mentionUser: (userId) => `<@${userId}>`,
   });
 
+  const responders = new Map();
+
   const sendChannelMessage =
     postMessage ??
     (async (channel, payload) => {
@@ -85,8 +87,26 @@ export function createSlackAdapter({ app, engine, postMessage } = {}) {
       });
     });
 
+  async function deliverAlert(timer, payload) {
+    const scopeKey = `${timer.channelId}:${timer.userId}`;
+    try {
+      await sendChannelMessage(timer.channelId, payload);
+    } catch (err) {
+      const fallback = responders.get(scopeKey);
+      if (!fallback) {
+        throw err;
+      }
+      await fallback({
+        ...payload,
+        response_type: 'in_channel',
+        replace_original: false,
+      });
+    }
+  }
+
   app.command('/egg', async ({ command, ack, respond }) => {
     await ack();
+    responders.set(`${command.channel_id}:${command.user_id}`, respond);
     const response = router.handleCommand({
       platform: SLACK_PLATFORM,
       channelId: command.channel_id,
@@ -109,6 +129,7 @@ export function createSlackAdapter({ app, engine, postMessage } = {}) {
       });
       return;
     }
+    responders.set(`${channelId}:${userId}`, respond);
     const response = router.handleAction({
       platform: SLACK_PLATFORM,
       channelId,
@@ -116,6 +137,9 @@ export function createSlackAdapter({ app, engine, postMessage } = {}) {
       actionId: action.action_id,
       expectedTimerId: timerId,
     });
+    if (action.action_id === ACTIONS.CANCEL && response.title === 'Timer cancelled') {
+      responders.delete(`${channelId}:${userId}`);
+    }
     await respond({
       ...formatSlackMessage(response, userId),
       replace_original: false,
@@ -127,7 +151,7 @@ export function createSlackAdapter({ app, engine, postMessage } = {}) {
       return;
     }
     const payload = formatSlackMessage(router.buildCookCompleteMessage(timer), timer.userId);
-    await sendChannelMessage(timer.channelId, payload);
+    await deliverAlert(timer, payload);
   }
 
   async function notifyIceComplete(timer) {
@@ -135,7 +159,11 @@ export function createSlackAdapter({ app, engine, postMessage } = {}) {
       return;
     }
     const payload = formatSlackMessage(router.buildIceCompleteMessage(timer), timer.userId);
-    await sendChannelMessage(timer.channelId, payload);
+    try {
+      await deliverAlert(timer, payload);
+    } finally {
+      responders.delete(`${timer.channelId}:${timer.userId}`);
+    }
   }
 
   return {
