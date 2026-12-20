@@ -216,14 +216,14 @@ export async function registerDiscordCommands(options = {}) {
   }
 
   const rest = new REST({ version: '10' }).setToken(token);
-  const body = [buildSlashCommandData().toJSON()];
+  const body = buildSlashCommandData().toJSON();
 
   if (guildId) {
-    await rest.put(Routes.applicationGuildCommands(clientId, guildId), { body });
+    await rest.post(Routes.applicationGuildCommands(clientId, guildId), { body });
     return { scope: 'guild', guildId };
   }
 
-  await rest.put(Routes.applicationCommands(clientId), { body });
+  await rest.post(Routes.applicationCommands(clientId), { body });
   return { scope: 'global' };
 }
 
