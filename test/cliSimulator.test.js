@@ -40,3 +40,23 @@ test('CLI simulator runs multi-user, multi-channel session and ice bath button f
   const quit = sim.processLine('/quit');
   assert.equal(quit.exit, true);
 });
+
+test('CLI simulator clears lastActions when switching user or channel', () => {
+  const lines = [];
+  const sim = createCliSimulator({
+    useColor: false,
+    writeLine: (line) => lines.push(line),
+  });
+
+  sim.processLine('/egg soft');
+  sim.processLine('/user bob');
+  sim.processLine('/egg hard');
+  sim.processLine('/channel lounge');
+  sim.processLine('/click 2');
+
+  // Bob's timer in #kitchen must remain intact because switching channel cleared stale buttons.
+  assert.ok(sim.engine.getStatus({ platform: 'cli', channelId: 'kitchen', userId: 'bob' }).own);
+  assert.match(lines.join('\n'), /No matching button in the current user\/channel scope/);
+
+  sim.processLine('/quit');
+});

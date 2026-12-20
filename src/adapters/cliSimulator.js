@@ -46,11 +46,13 @@ export function createCliSimulator(options = {}) {
       onCookComplete: (timer) => {
         renderBotMessage(timer.channelId, router.buildCookCompleteMessage(timer), {
           alert: true,
+          ownerUserId: timer.userId,
         });
       },
       onIceComplete: (timer) => {
         renderBotMessage(timer.channelId, router.buildIceCompleteMessage(timer), {
           alert: true,
+          ownerUserId: timer.userId,
         });
       },
     });
@@ -77,7 +79,13 @@ export function createCliSimulator(options = {}) {
   }
 
   function renderBotMessage(channelId, response, opts = {}) {
-    lastActions = response.actions ?? [];
+    const actions = response.actions ?? [];
+    const matchesScope =
+      channelId === currentChannel &&
+      (!opts.ownerUserId || opts.ownerUserId === currentUser);
+    if (matchesScope) {
+      lastActions = actions;
+    }
     const tag = opts.alert
       ? style.green(style.bold('[egg-bot ALERT]'))
       : style.amber(style.bold('[egg-bot]'));
@@ -89,8 +97,8 @@ export function createCliSimulator(options = {}) {
       writeLine(`  ${style.dim('│')} ${line}`);
     }
 
-    if (lastActions.length > 0) {
-      const chips = lastActions
+    if (actions.length > 0) {
+      const chips = actions
         .map((action, idx) => {
           const chip = `[${idx + 1}: ${action.label}]`;
           if (action.style === 'primary') return style.green(chip);
@@ -119,6 +127,7 @@ export function createCliSimulator(options = {}) {
       const next = trimmed.slice(6).trim().replace(/^@/, '');
       if (next) {
         currentUser = next;
+        lastActions = [];
         writeLine(style.dim(`  Switched active user to @${currentUser} in #${currentChannel}\n`));
       }
       return { exit: false };
@@ -128,6 +137,7 @@ export function createCliSimulator(options = {}) {
       const next = trimmed.slice(9).trim().replace(/^#/, '');
       if (next) {
         currentChannel = next;
+        lastActions = [];
         writeLine(style.dim(`  Switched active channel to #${currentChannel} as @${currentUser}\n`));
       }
       return { exit: false };
@@ -151,13 +161,18 @@ export function createCliSimulator(options = {}) {
       if (Number.isInteger(numeric) && numeric >= 1 && numeric <= lastActions.length) {
         action = lastActions[numeric - 1];
       } else {
-        action = lastActions.find((a) => a.id === target) ?? { id: target };
+        action = lastActions.find((a) => a.id === target) ?? null;
+      }
+      if (!action) {
+        writeLine(style.dim('  No matching button in the current user/channel scope.\n'));
+        return { exit: false };
       }
       const response = router.handleAction({
         platform: CLI_PLATFORM,
         channelId: currentChannel,
         userId: currentUser,
         actionId: action.id,
+        expectedTimerId: action.timerId ?? null,
       });
       renderBotMessage(currentChannel, response);
       return { exit: false, response };
