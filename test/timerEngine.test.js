@@ -217,3 +217,34 @@ test('setSpeedFactor recalculates active deadlines from remaining logical time',
   fake.advance(1_000);
   assert.equal(cookDone.length, 1);
 });
+
+test('timer IDs do not collide across separate TimerEngine instances (restarts)', () => {
+  const firstEngine = new TimerEngine();
+  const secondEngine = new TimerEngine();
+
+  const beforeRestart = firstEngine.startCook({
+    platform: 'slack',
+    channelId: 'C1',
+    userId: 'U1',
+    presetId: 'soft',
+  }).timer;
+  const afterRestart = secondEngine.startCook({
+    platform: 'slack',
+    channelId: 'C1',
+    userId: 'U1',
+    presetId: 'hard',
+  }).timer;
+
+  assert.notEqual(beforeRestart.id, afterRestart.id);
+  const staleCancel = secondEngine.cancel({
+    platform: 'slack',
+    channelId: 'C1',
+    userId: 'U1',
+    expectedTimerId: beforeRestart.id,
+  });
+  assert.equal(staleCancel.ok, false);
+  assert.equal(staleCancel.reason, 'stale_timer');
+
+  firstEngine.shutdown();
+  secondEngine.shutdown();
+});

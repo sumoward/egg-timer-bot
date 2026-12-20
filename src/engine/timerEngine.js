@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { COOK_PRESETS, ICE_BATH_PRESET, getCookPreset } from './presets.js';
 
@@ -24,7 +25,6 @@ export class TimerEngine {
     this.speedFactor = Math.max(1, Number(options.speedFactor ?? 1) || 1);
 
     this._timers = new Map();
-    this._nextId = 1;
   }
 
   setSpeedFactor(factor) {
@@ -75,7 +75,7 @@ export class TimerEngine {
     const startedAtWallMs = this.clock.wallNow();
 
     const entry = {
-      id: `egg-${this._nextId++}`,
+      id: `egg-${randomBytes(6).toString('hex')}`,
       scopeKey,
       platform,
       channelId,
@@ -136,7 +136,7 @@ export class TimerEngine {
     const startedAtWallMs = this.clock.wallNow();
 
     const entry = {
-      id: `ice-${this._nextId++}`,
+      id: `ice-${randomBytes(6).toString('hex')}`,
       scopeKey,
       platform,
       channelId,
