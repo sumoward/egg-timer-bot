@@ -57,7 +57,7 @@ test('Discord adapter handles slash commands, button ownership checks, and notif
   assert.equal(otherReplies[0].flags, MessageFlags.Ephemeral);
   assert.match(otherReplies[0].content, /belongs to <@U_1>/);
 
-  // Notify cook completion posts an embed with the Start 2:00 Ice Bath button.
+  // Notify cook completion posts a pingable plain-text alert (no Embed Links required) with the Start 2:00 Ice Bath button.
   const activeTimer = engine.getStatus({
     platform: 'discord',
     channelId: 'D_CH_1',
@@ -66,6 +66,8 @@ test('Discord adapter handles slash commands, button ownership checks, and notif
   await adapter.notifyCookComplete(activeTimer);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].channelId, 'D_CH_1');
+  assert.match(sent[0].payload.content, /<@U_1>/);
+  assert.equal(sent[0].payload.embeds, undefined);
   const buttonJson = sent[0].payload.components[0].toJSON().components[0];
   assert.equal(buttonJson.custom_id, `${ACTIONS.START_ICE}:U_1`);
 

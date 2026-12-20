@@ -66,6 +66,27 @@ export function decodeButtonId(customId) {
   return { actionId, ownerUserId };
 }
 
+export function formatDiscordAlertMessage(response, ownerUserId = null) {
+  const components = [];
+  if (Array.isArray(response.actions) && response.actions.length > 0) {
+    const row = new ActionRowBuilder();
+    for (const action of response.actions.slice(0, 5)) {
+      row.addComponents(
+        new ButtonBuilder()
+          .setCustomId(encodeButtonId(action.id, ownerUserId))
+          .setLabel(action.label)
+          .setStyle(mapButtonStyle(action.style))
+      );
+    }
+    components.push(row);
+  }
+
+  return {
+    content: `**${response.title}**\n${response.text}`,
+    components,
+  };
+}
+
 export function formatDiscordMessage(response, ownerUserId = null) {
   const embed = new EmbedBuilder()
     .setTitle(response.title)
@@ -162,7 +183,7 @@ export function createDiscordAdapter({ client, engine, sendToChannel } = {}) {
     if (timer.platform !== DISCORD_PLATFORM) {
       return;
     }
-    const payload = formatDiscordMessage(router.buildCookCompleteMessage(timer), timer.userId);
+    const payload = formatDiscordAlertMessage(router.buildCookCompleteMessage(timer), timer.userId);
     await deliverToChannel(timer.channelId, payload);
   }
 
@@ -170,7 +191,7 @@ export function createDiscordAdapter({ client, engine, sendToChannel } = {}) {
     if (timer.platform !== DISCORD_PLATFORM) {
       return;
     }
-    const payload = formatDiscordMessage(router.buildIceCompleteMessage(timer), timer.userId);
+    const payload = formatDiscordAlertMessage(router.buildIceCompleteMessage(timer), timer.userId);
     await deliverToChannel(timer.channelId, payload);
   }
 
