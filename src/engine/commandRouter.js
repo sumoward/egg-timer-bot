@@ -97,7 +97,7 @@ export function createCommandRouter(engine, options = {}) {
           text: `You already have a ${current.preset.label.toLowerCase()} timer running in this channel with ${formatDuration(current.remainingSec)} remaining. Run /egg cancel first if you want to start a different timer.`,
           actions: [
             { id: ACTIONS.STATUS, label: 'Check Status', style: 'secondary' },
-            { id: ACTIONS.CANCEL, label: 'Cancel Timer', style: 'danger' },
+            { id: ACTIONS.CANCEL, label: 'Cancel Timer', style: 'danger', timerId: current.id },
           ],
           ephemeral: true,
         };
@@ -120,15 +120,23 @@ export function createCommandRouter(engine, options = {}) {
       ].join('\n'),
       actions: [
         { id: ACTIONS.STATUS, label: 'Status', style: 'secondary' },
-        { id: ACTIONS.CANCEL, label: 'Cancel', style: 'danger' },
+        { id: ACTIONS.CANCEL, label: 'Cancel', style: 'danger', timerId: timer.id },
       ],
       ephemeral: false,
     };
   }
 
-  function handleIce(ctx) {
-    const result = engine.startIce(ctx);
+  function handleIce(ctx, expectedTimerId = null) {
+    const result = engine.startIce({ ...ctx, expectedTimerId });
     if (!result.ok) {
+      if (result.reason === 'stale_timer') {
+        return {
+          title: 'Button expired',
+          text: 'That button belonged to an earlier timer and is no longer active.',
+          actions: [],
+          ephemeral: true,
+        };
+      }
       if (result.reason === 'cooking_in_progress') {
         const current = result.existing;
         return {
@@ -136,7 +144,7 @@ export function createCommandRouter(engine, options = {}) {
           text: `Your ${current.preset.label.toLowerCase()} egg still has ${formatDuration(current.remainingSec)} left. Wait for cooking to finish (or run /egg cancel) before starting the 2:00 ice bath.`,
           actions: [
             { id: ACTIONS.STATUS, label: 'Status', style: 'secondary' },
-            { id: ACTIONS.CANCEL, label: 'Cancel Cooking', style: 'danger' },
+            { id: ACTIONS.CANCEL, label: 'Cancel Cooking', style: 'danger', timerId: current.id },
           ],
           ephemeral: true,
         };
@@ -146,7 +154,7 @@ export function createCommandRouter(engine, options = {}) {
         text: `Your 2:00 ice bath is already running with ${formatDuration(result.existing.remainingSec)} remaining.`,
         actions: [
           { id: ACTIONS.STATUS, label: 'Status', style: 'secondary' },
-          { id: ACTIONS.CANCEL, label: 'Cancel Ice Bath', style: 'danger' },
+          { id: ACTIONS.CANCEL, label: 'Cancel Ice Bath', style: 'danger', timerId: result.existing.id },
         ],
         ephemeral: true,
       };
@@ -161,7 +169,7 @@ export function createCommandRouter(engine, options = {}) {
       text: `${mentionUser(timer.userId)} ${prefix} Chill for ${formatDuration(timer.durationSec)} (done around ${formatWallTime(timer.endsAtWallMs)}).`,
       actions: [
         { id: ACTIONS.STATUS, label: 'Status', style: 'secondary' },
-        { id: ACTIONS.CANCEL, label: 'Cancel', style: 'danger' },
+        { id: ACTIONS.CANCEL, label: 'Cancel', style: 'danger', timerId: timer.id },
       ],
       ephemeral: false,
     };
@@ -200,10 +208,15 @@ export function createCommandRouter(engine, options = {}) {
 
     const actions = [];
     if (own?.phase === PHASES.AWAITING_ICE) {
-      actions.push({ id: ACTIONS.START_ICE, label: 'Start 2:00 Ice Bath', style: 'primary' });
+      actions.push({
+        id: ACTIONS.START_ICE,
+        label: 'Start 2:00 Ice Bath',
+        style: 'primary',
+        timerId: own.id,
+      });
     }
     if (own) {
-      actions.push({ id: ACTIONS.CANCEL, label: 'Cancel Timer', style: 'danger' });
+      actions.push({ id: ACTIONS.CANCEL, label: 'Cancel Timer', style: 'danger', timerId: own.id });
     }
 
     return {
@@ -214,9 +227,17 @@ export function createCommandRouter(engine, options = {}) {
     };
   }
 
-  function handleCancel(ctx) {
-    const result = engine.cancel(ctx);
+  function handleCancel(ctx, expectedTimerId = null) {
+    const result = engine.cancel({ ...ctx, expectedTimerId });
     if (!result.ok) {
+      if (result.reason === 'stale_timer') {
+        return {
+          title: 'Button expired',
+          text: 'That button belonged to an earlier timer and is no longer active.',
+          actions: [],
+          ephemeral: true,
+        };
+      }
       return {
         title: 'Nothing to cancel',
         text: 'You do not have an active egg timer in this channel.',
@@ -266,7 +287,7 @@ export function createCommandRouter(engine, options = {}) {
     }
   }
 
-  function handleAction({ platform, channelId, userId, actionId }) {
+  function handleAction({ platform, channelId, userId, actionId, expectedTimerId = null }) {
     const command = ACTION_TO_COMMAND[actionId];
     if (!command) {
       return {
@@ -275,6 +296,13 @@ export function createCommandRouter(engine, options = {}) {
         actions: [],
         ephemeral: true,
       };
+    }
+    const ctx = { platform, channelId, userId };
+    if (command === 'cancel') {
+      return handleCancel(ctx, expectedTimerId);
+    }
+    if (command === 'ice') {
+      return handleIce(ctx, expectedTimerId);
     }
     return handleCommand({ platform, channelId, userId, text: command });
   }
@@ -287,8 +315,8 @@ export function createCommandRouter(engine, options = {}) {
         'Ice bath never auto-starts — chill in ice water, then click below or run /egg ice.',
       ].join('\n'),
       actions: [
-        { id: ACTIONS.START_ICE, label: 'Start 2:00 Ice Bath', style: 'primary' },
-        { id: ACTIONS.CANCEL, label: 'Skip Ice Bath', style: 'secondary' },
+        { id: ACTIONS.START_ICE, label: 'Start 2:00 Ice Bath', style: 'primary', timerId: timer.id },
+        { id: ACTIONS.CANCEL, label: 'Skip Ice Bath', style: 'secondary', timerId: timer.id },
       ],
       ephemeral: false,
     };

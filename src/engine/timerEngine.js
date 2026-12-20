@@ -98,9 +98,13 @@ export class TimerEngine {
     return { ok: true, timer: this._snapshot(entry) };
   }
 
-  startIce({ platform, channelId, userId }) {
+  startIce({ platform, channelId, userId, expectedTimerId = null }) {
     const scopeKey = makeScopeKey(platform, channelId, userId);
     const existing = this._timers.get(scopeKey);
+
+    if (expectedTimerId && (!existing || existing.id !== expectedTimerId)) {
+      return { ok: false, reason: 'stale_timer' };
+    }
 
     if (existing && existing.phase === PHASES.COOKING) {
       return {
@@ -155,11 +159,14 @@ export class TimerEngine {
     return { ok: true, wasAwaitingIce, timer: this._snapshot(entry) };
   }
 
-  cancel({ platform, channelId, userId }) {
+  cancel({ platform, channelId, userId, expectedTimerId = null }) {
     const scopeKey = makeScopeKey(platform, channelId, userId);
     const existing = this._timers.get(scopeKey);
     if (!existing) {
-      return { ok: false, reason: 'no_timer' };
+      return { ok: false, reason: expectedTimerId ? 'stale_timer' : 'no_timer' };
+    }
+    if (expectedTimerId && existing.id !== expectedTimerId) {
+      return { ok: false, reason: 'stale_timer' };
     }
 
     const snapshot = this._snapshot(existing);

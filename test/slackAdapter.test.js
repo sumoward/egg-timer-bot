@@ -30,7 +30,7 @@ function createMockBoltApp() {
       });
       return { acked, responses };
     },
-    async invokeAction(actionId, body) {
+    async invokeAction(actionId, body, value = '*:*') {
       const match = actions.find((entry) =>
         entry.pattern instanceof RegExp ? entry.pattern.test(actionId) : entry.pattern === actionId
       );
@@ -38,7 +38,7 @@ function createMockBoltApp() {
       let acked = false;
       const responses = [];
       await match.handler({
-        action: { action_id: actionId },
+        action: { action_id: actionId, value },
         body,
         ack: async () => {
           acked = true;
@@ -87,13 +87,46 @@ test('Slack adapter handles /egg slash command, cook completion button, and ice 
   assert.equal(actionBlock.elements[0].action_id, ACTIONS.START_ICE);
   assert.equal(actionBlock.elements[0].style, 'primary');
 
-  // Cancel via interactive button click.
-  const cancelRes = await app.invokeAction(ACTIONS.CANCEL, {
-    channel: { id: 'C_KITCHEN' },
-    user: { id: 'U_BRIAN' },
+  // Another user clicking U_BRIAN's Cancel button must be rejected and not cancel their own timer.
+  const cancelBtnValue = startRes.responses[0].blocks[1].elements[1].value;
+  await app.invokeCommand('/egg', {
+    channel_id: 'C_KITCHEN',
+    user_id: 'U_SAM',
+    text: 'soft',
   });
+  const otherClick = await app.invokeAction(
+    ACTIONS.CANCEL,
+    { channel: { id: 'C_KITCHEN' }, user: { id: 'U_SAM' } },
+    cancelBtnValue
+  );
+  assert.equal(otherClick.responses[0].response_type, 'ephemeral');
+  assert.match(otherClick.responses[0].text, /belongs to <@U_BRIAN>/);
+  assert.ok(engine.getStatus({ platform: 'slack', channelId: 'C_KITCHEN', userId: 'U_SAM' }).own);
+
+  // Owner clicking Cancel succeeds, and clicking the stale button after starting a new timer is rejected.
+  const cancelRes = await app.invokeAction(
+    ACTIONS.CANCEL,
+    { channel: { id: 'C_KITCHEN' }, user: { id: 'U_BRIAN' } },
+    cancelBtnValue
+  );
   assert.equal(cancelRes.acked, true);
   assert.match(cancelRes.responses[0].text, /Timer cancelled/);
+
+  await app.invokeCommand('/egg', {
+    channel_id: 'C_KITCHEN',
+    user_id: 'U_BRIAN',
+    text: 'hard',
+  });
+  const staleRes = await app.invokeAction(
+    ACTIONS.CANCEL,
+    { channel: { id: 'C_KITCHEN' }, user: { id: 'U_BRIAN' } },
+    cancelBtnValue
+  );
+  assert.match(staleRes.responses[0].text, /Button expired/);
+  assert.equal(
+    engine.getStatus({ platform: 'slack', channelId: 'C_KITCHEN', userId: 'U_BRIAN' }).own.preset.id,
+    'hard'
+  );
 
   engine.shutdown();
 });

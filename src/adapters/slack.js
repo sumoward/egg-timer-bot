@@ -1,10 +1,30 @@
 import { App } from '@slack/bolt';
-import { createCommandRouter } from '../engine/commandRouter.js';
+import { ACTIONS, createCommandRouter } from '../engine/commandRouter.js';
 import { TimerEngine } from '../engine/timerEngine.js';
 
 export const SLACK_PLATFORM = 'slack';
 
-export function formatSlackMessage(response) {
+const PUBLIC_ACTIONS = new Set([
+  ACTIONS.PRESET_SOFT,
+  ACTIONS.PRESET_MEDIUM,
+  ACTIONS.PRESET_HARD,
+]);
+
+export function encodeSlackButtonValue(action, ownerUserId = null) {
+  const owner = PUBLIC_ACTIONS.has(action.id) || !ownerUserId ? '*' : ownerUserId;
+  const timerId = action.timerId ?? '*';
+  return `${owner}:${timerId}`;
+}
+
+export function decodeSlackButtonValue(value) {
+  const [ownerUserId = '*', timerId = '*'] = String(value ?? '').split(':');
+  return {
+    ownerUserId,
+    timerId: timerId === '*' ? null : timerId,
+  };
+}
+
+export function formatSlackMessage(response, ownerUserId = null) {
   const blocks = [
     {
       type: 'section',
@@ -22,7 +42,7 @@ export function formatSlackMessage(response) {
         const element = {
           type: 'button',
           action_id: action.id,
-          value: action.id,
+          value: encodeSlackButtonValue(action, ownerUserId),
           text: {
             type: 'plain_text',
             text: action.label,
@@ -73,21 +93,31 @@ export function createSlackAdapter({ app, engine, postMessage } = {}) {
       userId: command.user_id,
       text: command.text ?? '',
     });
-    await respond(formatSlackMessage(response));
+    await respond(formatSlackMessage(response, command.user_id));
   });
 
   app.action(/^egg_/, async ({ action, body, ack, respond }) => {
     await ack();
     const channelId = body.channel?.id ?? body.container?.channel_id ?? 'unknown';
     const userId = body.user?.id ?? 'unknown';
+    const { ownerUserId, timerId } = decodeSlackButtonValue(action.value);
+    if (ownerUserId !== '*' && ownerUserId !== userId) {
+      await respond({
+        text: `That button belongs to <@${ownerUserId}>. Use /egg to manage your own timer.`,
+        response_type: 'ephemeral',
+        replace_original: false,
+      });
+      return;
+    }
     const response = router.handleAction({
       platform: SLACK_PLATFORM,
       channelId,
       userId,
       actionId: action.action_id,
+      expectedTimerId: timerId,
     });
     await respond({
-      ...formatSlackMessage(response),
+      ...formatSlackMessage(response, userId),
       replace_original: false,
     });
   });
@@ -96,7 +126,7 @@ export function createSlackAdapter({ app, engine, postMessage } = {}) {
     if (timer.platform !== SLACK_PLATFORM) {
       return;
     }
-    const payload = formatSlackMessage(router.buildCookCompleteMessage(timer));
+    const payload = formatSlackMessage(router.buildCookCompleteMessage(timer), timer.userId);
     await sendChannelMessage(timer.channelId, payload);
   }
 
@@ -104,7 +134,7 @@ export function createSlackAdapter({ app, engine, postMessage } = {}) {
     if (timer.platform !== SLACK_PLATFORM) {
       return;
     }
-    const payload = formatSlackMessage(router.buildIceCompleteMessage(timer));
+    const payload = formatSlackMessage(router.buildIceCompleteMessage(timer), timer.userId);
     await sendChannelMessage(timer.channelId, payload);
   }
 

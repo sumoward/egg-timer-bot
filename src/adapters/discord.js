@@ -54,16 +54,14 @@ function mapButtonStyle(style) {
   return ButtonStyle.Secondary;
 }
 
-export function encodeButtonId(actionId, ownerUserId) {
-  if (PUBLIC_ACTIONS.has(actionId) || !ownerUserId) {
-    return `${actionId}:*`;
-  }
-  return `${actionId}:${ownerUserId}`;
+export function encodeButtonId(actionId, ownerUserId, timerId = null) {
+  const owner = PUBLIC_ACTIONS.has(actionId) || !ownerUserId ? '*' : ownerUserId;
+  return `${actionId}:${owner}:${timerId ?? '*'}`;
 }
 
 export function decodeButtonId(customId) {
-  const [actionId, ownerUserId = '*'] = String(customId ?? '').split(':');
-  return { actionId, ownerUserId };
+  const [actionId, ownerUserId = '*', timerId = '*'] = String(customId ?? '').split(':');
+  return { actionId, ownerUserId, timerId: timerId === '*' ? null : timerId };
 }
 
 export function formatDiscordAlertMessage(response, ownerUserId = null) {
@@ -73,7 +71,7 @@ export function formatDiscordAlertMessage(response, ownerUserId = null) {
     for (const action of response.actions.slice(0, 5)) {
       row.addComponents(
         new ButtonBuilder()
-          .setCustomId(encodeButtonId(action.id, ownerUserId))
+          .setCustomId(encodeButtonId(action.id, ownerUserId, action.timerId ?? null))
           .setLabel(action.label)
           .setStyle(mapButtonStyle(action.style))
       );
@@ -99,7 +97,7 @@ export function formatDiscordMessage(response, ownerUserId = null) {
     for (const action of response.actions.slice(0, 5)) {
       row.addComponents(
         new ButtonBuilder()
-          .setCustomId(encodeButtonId(action.id, ownerUserId))
+          .setCustomId(encodeButtonId(action.id, ownerUserId, action.timerId ?? null))
           .setLabel(action.label)
           .setStyle(mapButtonStyle(action.style))
       );
@@ -154,7 +152,7 @@ export function createDiscordAdapter({ client, engine, sendToChannel } = {}) {
     }
 
     if (interaction.isButton?.() && String(interaction.customId).startsWith('egg_')) {
-      const { actionId, ownerUserId } = decodeButtonId(interaction.customId);
+      const { actionId, ownerUserId, timerId } = decodeButtonId(interaction.customId);
       if (ownerUserId !== '*' && ownerUserId !== interaction.user.id) {
         await interaction.reply({
           content: `That button belongs to <@${ownerUserId}>. Use \`/egg\` to manage your own timer.`,
@@ -168,6 +166,7 @@ export function createDiscordAdapter({ client, engine, sendToChannel } = {}) {
         channelId: interaction.channelId,
         userId: interaction.user.id,
         actionId,
+        expectedTimerId: timerId,
       });
       await interaction.reply(formatDiscordMessage(response, interaction.user.id));
     }
